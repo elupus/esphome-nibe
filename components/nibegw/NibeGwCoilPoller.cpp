@@ -59,25 +59,40 @@ void NibeGwCoilPoller::loop() {
   }
   was_connected_ = connected;
 
-  // Queue coil read requests in batches per group. Each group gets up to
-  // BATCH_SIZE requests per tick, but only if there's space in the shared
-  // queue. This prevents fast groups from starving slower groups.
+  // Queue coil read requests in batches per group. While a group's poll
+  // interval has elapsed, keep topping up the shared request queue on every
+  // loop tick until the whole group has been cycled (poll_offset wraps back to
+  // 0). Only then restart the interval timer. This keeps the READ_TOKEN
+  // pipeline full instead of trickling BATCH_SIZE coils once per interval.
   auto &queue = gw_->get_request_queue(MODBUS40, READ_TOKEN);
   for (auto &group : poll_groups_) {
     if (group.coil_indices.empty()) {
       continue;
     }
 
-    if (now - group.last_poll >= group.interval_ms) {
-      group.last_poll = now;
-      size_t available = (queue.size() < QUEUE_CAPACITY) ? QUEUE_CAPACITY - queue.size() : 0;
-      size_t batch = std::min({group.coil_indices.size(), (size_t) BATCH_SIZE, available});
-      for (size_t i = 0; i < batch; i++) {
-        auto request = build_read_request(group);
-        if (!request.empty()) {
-          gw_->add_queued_request(MODBUS40, READ_TOKEN, std::move(request));
-        }
+    if (now - group.last_poll < group.interval_ms) {
+      continue;
+    }
+
+    size_t available = (queue.size() < QUEUE_CAPACITY) ? QUEUE_CAPACITY - queue.size() : 0;
+    if (available == 0) {
+      // Shared queue is full; try again on the next loop tick.
+      continue;
+    }
+
+    size_t batch = std::min({group.coil_indices.size(), (size_t) BATCH_SIZE, available});
+    for (size_t i = 0; i < batch; i++) {
+      auto request = build_read_request(group);
+      if (!request.empty()) {
+        gw_->add_queued_request(MODBUS40, READ_TOKEN, std::move(request));
       }
+    }
+
+    // A full group cycle is complete when the round-robin offset wraps to 0.
+    // Only then wait for the next interval; otherwise keep draining the rest
+    // of this group on subsequent ticks.
+    if (group.poll_offset == 0) {
+      group.last_poll = now;
     }
   }
 }
