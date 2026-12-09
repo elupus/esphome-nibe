@@ -32,6 +32,9 @@ enum RmuWriteIndex {
 
 #define RMU_WRITE_INDEX_SETPOINT_SX(index) (RMU_WRITE_INDEX_SETPOINT_S1 + (index) *2)
 
+/* The heat pump subtracts a correction (presumably for self-heating) from the RMU room temperature:
+   0.7 degrees for RMU versions above 0xF8, 1.2 degrees for 0xF8 and below. The temperature
+   sent in publish_current_temperature() includes the matching +0.7 degrees. */
 static const int RMU_DEVICE_VERSION = 0x0103;
 
 enum RmuDataOffset {
@@ -234,7 +237,9 @@ void NibeGwClimate::setup() {
   this->gw_->set_request(address_, ACCESSORY_TOKEN,
                          build_request_data(ACCESSORY_TOKEN, set_u16_index(0xEE, RMU_DEVICE_VERSION)));
 
-  /* setup response to something odd we don't know, copied from nibepi */
+  /* The heat pump sends RMU_DATA_TOKEN on every tenth poll. Item 0x63 in the reply only controls
+     the room temperature correction: a value of 4 turns it off, any other value keeps it on.
+     Reply 0 so the correction stays on, matching the offset in publish_current_temperature(). */
   this->gw_->set_request(address_, RMU_DATA_TOKEN, build_request_data(RMU_WRITE_TOKEN, {0x63, 0x00}));
 
   this->data_index_ = 0;
