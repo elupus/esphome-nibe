@@ -13,15 +13,16 @@
  * ----------------------------------------------------------------------------
  *
  * Frame format:
- * +----+----+------+-----+-----+----+----+-----+
- * | 5C | 00 | ADDR | CMD | LEN |  DATA   | CHK |
- * +----+----+------+-----+-----+----+----+-----+
- *           |------------ CHK -----------|
+ * +----+---------+---------+-----+-----+----+----+-----+
+ * | 5C | ADDR_HI | ADDR_LO | CMD | LEN |  DATA   | CHK |
+ * +----+---------+---------+-----+-----+----+----+-----+
+ *      |------------------ CHK -------------------|
  *
- *  Address:
- *    0x16 = SMS40
- *    0x19 = RMU40
- *    0x20 = MODBUS40
+ *  Address (16 bit, big endian):
+ *    0x0016 = SMS40
+ *    0x0019 = RMU40
+ *    0x0020 = MODBUS40
+ *    0x41C9 - 0x48C9 = linked heat pumps 1-8
  *
  *  Checksum: XOR
  *
@@ -141,7 +142,7 @@ class NibeGw {
   eParse checkSlaveData(const uint8_t *data, size_t len);
   eParse checkMasterData(const uint8_t *data, size_t len);
 
-  void setAcknowledge(uint8_t address, bool val) {
+  void setAcknowledge(uint16_t address, bool val) {
     if (val)
       addressAcknowledge.insert(address);
     else
