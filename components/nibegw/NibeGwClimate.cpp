@@ -13,11 +13,7 @@ namespace nibegw {
 static const char *TAG = "nibegw";
 
 const int int16_invalid = -0x8000;
-const int int8_invalid = -0x80;
-const int uint8_invalid = 0xFF;
 
-/* The pump echoes the setpoint back in RMU_DATA_MSG as one byte with a 5.0 degree offset,
-   so only 5.0 to 30.5 degrees survive the round trip. */
 static const float RMU_SETPOINT_MIN = 5.0;
 static const float RMU_SETPOINT_MAX = 30.5;
 
@@ -123,16 +119,6 @@ float get_u8_decimal(const uint8_t data[1], float scale, int offset) {
   int value = (int) data[0];
   value += offset;
   return value * scale;
-}
-
-request_data_type set_u8_decimal(float value, float scale, int offset) {
-  int data;
-  if (std::isnan(value)) {
-    data = uint8_invalid;
-  } else {
-    data = (int) roundf(value / scale) - offset;
-  }
-  return {(uint8_t) data};
 }
 
 climate::ClimateTraits NibeGwClimate::traits() {
