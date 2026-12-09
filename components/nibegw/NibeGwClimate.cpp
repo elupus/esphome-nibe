@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <cmath>
+
 #include "esphome/core/log.h"
 
 #include "NibeGwClimate.h"
@@ -12,6 +15,11 @@ static const char *TAG = "nibegw";
 const int int16_invalid = -0x8000;
 const int int8_invalid = -0x80;
 const int uint8_invalid = 0xFF;
+
+/* The pump echoes the setpoint back in RMU_DATA_MSG as one byte with a 5.0 degree offset,
+   so only 5.0 to 30.5 degrees survive the round trip. */
+static const float RMU_SETPOINT_MIN = 5.0;
+static const float RMU_SETPOINT_MAX = 30.5;
 
 enum RmuWriteIndex {
   RMU_WRITE_INDEX_TEMPORARY_LUX = 2,
@@ -114,9 +122,6 @@ request_data_type set_s16_decimal(float value, float scale, int offset) {
 float get_u8_decimal(const uint8_t data[1], float scale, int offset) {
   int value = (int) data[0];
   value += offset;
-  if (value >= uint8_invalid) {
-    return NAN;
-  }
   return value * scale;
 }
 
@@ -134,8 +139,8 @@ climate::ClimateTraits NibeGwClimate::traits() {
   auto traits = climate::ClimateTraits();
   traits.add_feature_flags(climate::CLIMATE_SUPPORTS_CURRENT_TEMPERATURE);
   traits.set_supported_modes({climate::CLIMATE_MODE_HEAT_COOL, climate::CLIMATE_MODE_AUTO});
-  traits.set_visual_min_temperature(5.0);
-  traits.set_visual_max_temperature(30.5);
+  traits.set_visual_min_temperature(RMU_SETPOINT_MIN);
+  traits.set_visual_max_temperature(RMU_SETPOINT_MAX);
   traits.set_visual_temperature_step(0.5);
   traits.set_visual_current_temperature_step(0.1);
   return traits;
@@ -158,6 +163,9 @@ void NibeGwClimate::publish_current_temperature(float value) {
 }
 
 void NibeGwClimate::publish_set_point(float value) {
+  if (!std::isnan(value)) {
+    value = std::clamp(value, RMU_SETPOINT_MIN, RMU_SETPOINT_MAX);
+  }
   auto data = set_s16_decimal(value, 0.1, 0);
   data_[RMU_WRITE_INDEX_SETPOINT_SX(this->index_)] = data;
   char hex[format_hex_pretty_size(2)];
